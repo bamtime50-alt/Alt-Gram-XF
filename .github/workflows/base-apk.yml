@@ -1,0 +1,119 @@
+name: Alt Gram XF base APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/base-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: altgramxf-base-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # This workflow currently builds a package-renamed Nagram XF baseline.
+    # It does NOT yet include the Aprel Gram / AyuGram integrations.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Validate required secrets
+        env:
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          for name in TELEGRAM_APP_ID TELEGRAM_APP_HASH KEYSTORE_BASE64 KEYSTORE_PASS ALIAS_NAME ALIAS_PASS GOOGLE_SERVICES_JSON; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Checkout project configuration
+        uses: actions/checkout@v4
+
+      - name: Checkout Nagram XF source
+        uses: actions/checkout@v4
+        with:
+          repository: Keeperorowner/NagramXF
+          ref: dev
+          path: upstream
+          submodules: recursive
+          fetch-depth: 1
+          token: ${{ github.token }}
+
+      - name: Apply Alt Gram XF package configuration
+        working-directory: upstream
+        env:
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+        run: |
+          set -euo pipefail
+          sed -i 's/^APP_PACKAGE=.*/APP_PACKAGE=org.altgramxf/' gradle.properties
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/release.keystore
+          printf '%s' "$GOOGLE_SERVICES_JSON" > TMessagesProj/google-services.json
+          cat > local.properties <<EOF
+          TELEGRAM_APP_ID=$TELEGRAM_APP_ID
+          TELEGRAM_APP_HASH=$TELEGRAM_APP_HASH
+          KEYSTORE_PASS=$KEYSTORE_PASS
+          ALIAS_NAME=$ALIAS_NAME
+          ALIAS_PASS=$ALIAS_PASS
+          EOF
+          test -s TMessagesProj/release.keystore
+          test -s TMessagesProj/google-services.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.31.6"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.9"
+
+      - name: Install Python build dependencies
+        run: python -m pip install --upgrade pip cython==3.0.11
+
+      - name: Build signed baseline APK
+        working-directory: upstream
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_NAME: ${{ secrets.ALIAS_NAME }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :TMessagesProj:assembleNormalStaging
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: altgramxf-nagram-baseline
+          path: upstream/TMessagesProj/build/outputs/apk/normal/staging/*.apk
+          if-no-files-found: error
+          retention-days: 14
