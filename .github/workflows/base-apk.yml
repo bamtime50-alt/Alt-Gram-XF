@@ -2,9 +2,6 @@ name: Alt Gram XF base APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/base-apk.yml"
 
 permissions:
   contents: read
@@ -100,7 +97,6 @@ jobs:
       - name: Build signed baseline APK
         working-directory: upstream
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
           TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
           TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
