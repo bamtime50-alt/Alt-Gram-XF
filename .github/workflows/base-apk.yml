@@ -28,12 +28,15 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
-          for name in TELEGRAM_APP_ID TELEGRAM_APP_HASH KEYSTORE_BASE64 KEYSTORE_PASS ALIAS_NAME ALIAS_PASS GOOGLE_SERVICES_JSON; do
+          for name in KEYSTORE_BASE64 KEYSTORE_PASS ALIAS_NAME ALIAS_PASS GOOGLE_SERVICES_JSON; do
             if [ -z "${!name}" ]; then
               echo "::error::Missing repository secret: $name"
               exit 1
             fi
           done
+          if [ -z "$TELEGRAM_APP_ID" ] || [ -z "$TELEGRAM_APP_HASH" ]; then
+            echo "::warning::Telegram API secrets are unset; this build will use the fallback values defined by upstream Nagram XF. This is for a baseline test only, not a recommended production configuration."
+          fi
 
       - name: Checkout project configuration
         uses: actions/checkout@v4
@@ -63,13 +66,13 @@ jobs:
           sed -i 's/^APP_PACKAGE=.*/APP_PACKAGE=org.altgramxf/' gradle.properties
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > TMessagesProj/release.keystore
           printf '%s' "$GOOGLE_SERVICES_JSON" > TMessagesProj/google-services.json
-          cat > local.properties <<EOF
-          TELEGRAM_APP_ID=$TELEGRAM_APP_ID
-          TELEGRAM_APP_HASH=$TELEGRAM_APP_HASH
-          KEYSTORE_PASS=$KEYSTORE_PASS
-          ALIAS_NAME=$ALIAS_NAME
-          ALIAS_PASS=$ALIAS_PASS
-          EOF
+          {
+            if [ -n "$TELEGRAM_APP_ID" ]; then printf 'TELEGRAM_APP_ID=%s\n' "$TELEGRAM_APP_ID"; fi
+            if [ -n "$TELEGRAM_APP_HASH" ]; then printf 'TELEGRAM_APP_HASH=%s\n' "$TELEGRAM_APP_HASH"; fi
+            printf 'KEYSTORE_PASS=%s\n' "$KEYSTORE_PASS"
+            printf 'ALIAS_NAME=%s\n' "$ALIAS_NAME"
+            printf 'ALIAS_PASS=%s\n' "$ALIAS_PASS"
+          } > local.properties
           test -s TMessagesProj/release.keystore
           test -s TMessagesProj/google-services.json
 
