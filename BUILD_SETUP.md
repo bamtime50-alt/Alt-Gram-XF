@@ -12,15 +12,15 @@ Workflow `.github/workflows/base-apk.yml` собирает **базовый Nagr
 
 | Secret | Содержание |
 |---|---|
-| `TELEGRAM_APP_ID` | Числовой API ID с https://my.telegram.org |
-| `TELEGRAM_APP_HASH` | API Hash с https://my.telegram.org |
 | `KEYSTORE_BASE64` | Собственный release keystore в Base64 |
 | `KEYSTORE_PASS` | Пароль keystore |
 | `ALIAS_NAME` | Имя ключевого alias |
 | `ALIAS_PASS` | Пароль alias |
-| `GOOGLE_SERVICES_JSON` | Полное содержимое собственного `google-services.json` |
+| `GOOGLE_SERVICES_JSON` | Полное содержимое собственного `google-services.json` для package `org.altgramxf` |
 
-Не публикуйте эти значения в Issues, README, коммитах или сообщениях. Не используйте чужой или тестовый ключ подписи.
+`TELEGRAM_APP_ID` и `TELEGRAM_APP_HASH` теперь необязательны **только для пробной базовой сборки**: если их не задать, Gradle использует встроенные fallback-значения upstream Nagram XF. Это не рекомендуется для публичного/производственного релиза; для собственного приложения следует получить собственные данные через Telegram Developer Portal и добавить их как secrets.
+
+Не публикуйте приватные значения в Issues, README, коммитах или сообщениях. Не используйте чужой ключ подписи.
 
 ### Получение KEYSTORE_BASE64
 
