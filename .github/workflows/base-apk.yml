@@ -476,6 +476,13 @@ jobs:
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(source.read_text())
 
+          # Vosk and JNA use native/reflection entry points; keep them through R8 shrinking.
+          rules = Path("TMessagesProj/proguard-rules.pro")
+          rule_text = rules.read_text()
+          keep_rules = "-keep class org.vosk.** { *; }\\n-keep class com.sun.jna.** { *; }\\n-dontwarn com.sun.jna.**\\n"
+          if "org.vosk.**" not in rule_text:
+              rules.write_text(rule_text + "\\n" + keep_rules)
+
           # Source is versioned under integration/ and copied into the upstream Telegram checkout.
           print("Integrated Vosk Android runtime, model manager, audio decoder and share target.")
           PY
