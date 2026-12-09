@@ -433,6 +433,42 @@ jobs:
           print("Added Alt functions section; moved dock-bar mode setting out of Main Tabs settings.")
           PY
 
+      - name: Replace first-launch Nagram group prompt
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/JoinOfficialChannelHelper.java")
+          p.write_text("""package tw.nekomimi.nekogram.helpers;
+
+          import android.content.Context;
+          import org.telegram.messenger.AndroidUtilities;
+          import org.telegram.ui.ActionBar.AlertDialog;
+          import tw.nekomimi.nekogram.NekoConfig;
+
+          public class JoinOfficialChannelHelper {
+              private static final String SHOWN_KEY = "first_join_official_channel_shown";
+
+              public static void postCheck(Context ctx, int currentAccount) {
+                  if (ctx == null || NekoConfig.getPreferences().getBoolean(SHOWN_KEY, false)) return;
+                  AndroidUtilities.runOnUIThread(() -> {
+                      if (NekoConfig.getPreferences().getBoolean(SHOWN_KEY, false)) return;
+                      NekoConfig.getPreferences().edit().putBoolean(SHOWN_KEY, true).apply();
+                      try {
+                          new AlertDialog.Builder(ctx)
+                                  .setMessage("Спасибо что скачали ALT Gram XF")
+                                  .setPositiveButton(android.R.string.ok, null)
+                                  .show();
+                      } catch (Exception ignored) {
+                      }
+                  });
+              }
+          }
+          """)
+          print("Replaced the first-launch group invitation with the ALT Gram XF welcome message.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
