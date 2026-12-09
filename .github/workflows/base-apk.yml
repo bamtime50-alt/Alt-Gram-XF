@@ -410,13 +410,19 @@ jobs:
                   "AltFunctions": "Alt functions",
                   "AltVoiceTranscription": "Voice message transcription",
                   "AltDockBarSettings": "Dock bar settings",
-                  "AltVoskReady": "Models and offline transcription"
+                  "AltVoskReady": "Models and offline transcription",
+                  "TranscribeProviderVosk": "Vosk (offline)",
+                  "VoskModels": "Vosk language models",
+                  "VoskModelsOpen": "Manage models"
               }),
               ("res/values-ru-rRU/strings_na.xml", {
                   "AltFunctions": "Функции Alt",
                   "AltVoiceTranscription": "Расшифровка голосовых",
                   "AltDockBarSettings": "Настройки док бара",
-                  "AltVoskReady": "Модели и офлайн-распознавание"
+                  "AltVoskReady": "Модели и офлайн-распознавание",
+                  "TranscribeProviderVosk": "Vosk (офлайн)",
+                  "VoskModels": "Языковые модели Vosk",
+                  "VoskModelsOpen": "Управление моделями"
               })
           ]:
               path = root / relative
@@ -484,6 +490,72 @@ jobs:
               rules.write_text(rule_text + "\\n" + keep_rules)
 
           # Source is versioned under integration/ and copied into the upstream Telegram checkout.
+          # Wire the existing Telegram voice-message transcription button to the local engine.
+          helper = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/TranscribeHelper.java")
+          h = helper.read_text()
+          if "TRANSCRIBE_VOSK" not in h:
+              if "import org.telegram.messenger.ApplicationLoader;" not in h:
+                  h = h.replace("import org.telegram.messenger.AndroidUtilities;", "import org.telegram.messenger.AndroidUtilities;\nimport org.telegram.messenger.ApplicationLoader;")
+              if "import tw.nekomimi.nekogram.settings.AltVoskActivity;" not in h:
+                  h = h.replace("import tw.nekomimi.nekogram.utils.HttpClient;", "import tw.nekomimi.nekogram.settings.AltVoskActivity;\nimport tw.nekomimi.nekogram.utils.HttpClient;")
+              h = h.replace("    public static final int TRANSCRIBE_OPENAI = 4;", "    public static final int TRANSCRIBE_OPENAI = 4;\n    public static final int TRANSCRIBE_VOSK = 5;")
+              old_provider = """            case TRANSCRIBE_WORKERSAI -> !NaConfig.INSTANCE.getTranscribeProviderCfAccountID().String().trim().isEmpty()
+                      && !NaConfig.INSTANCE.getTranscribeProviderCfApiToken().String().trim().isEmpty();
+              default -> false;"""
+              new_provider = """            case TRANSCRIBE_WORKERSAI -> !NaConfig.INSTANCE.getTranscribeProviderCfAccountID().String().trim().isEmpty()
+                      && !NaConfig.INSTANCE.getTranscribeProviderCfApiToken().String().trim().isEmpty();
+              case TRANSCRIBE_VOSK -> true;
+              default -> false;"""
+              if old_provider not in h:
+                  raise SystemExit("Could not locate TranscribeHelper provider configuration switch")
+              h = h.replace(old_provider, new_provider, 1)
+              old_request = "            case TRANSCRIBE_WORKERSAI -> requestWorkersAi(path, video, callback);"
+              new_request = old_request + "\n            case TRANSCRIBE_VOSK -> AltVoskActivity.transcribeFile(ApplicationLoader.applicationContext, path, callback);"
+              if old_request not in h:
+                  raise SystemExit("Could not locate TranscribeHelper provider dispatch")
+              h = h.replace(old_request, new_request, 1)
+              helper.write_text(h)
+
+          settings = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoChatSettingsActivity.java")
+          c = settings.read_text()
+          option = '            getString(R.string.TranscribeProviderOpenAI),'
+          if c.count(option) != 1:
+              raise SystemExit("Could not locate voice transcription provider option")
+          c = c.replace(option, option + '\n            getString(R.string.TranscribeProviderVosk),', 1)
+
+          row_anchor = '    private final AbstractConfigCell transcribeProviderCfCredentialsRow = cellGroup.appendCell(new ConfigCellCustom("CloudflareCredentials", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));'
+          row = '    private final AbstractConfigCell voskModelsRow = cellGroup.appendCell(new ConfigCellCustom("VoskModels", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));\n'
+          if c.count(row_anchor) != 1:
+              raise SystemExit("Could not locate chat settings Vosk row insertion point")
+          c = c.replace(row_anchor, row + row_anchor, 1)
+
+          click_anchor = """        } else if (position == cellGroup.rows.indexOf(transcribeProviderOpenAiRow)) {
+                      TranscribeHelper.showOpenAiCredentialsDialog(this);
+                  }
+          """
+          click_new = """        } else if (position == cellGroup.rows.indexOf(transcribeProviderOpenAiRow)) {
+                      TranscribeHelper.showOpenAiCredentialsDialog(this);
+                  } else if (position == cellGroup.rows.indexOf(voskModelsRow)) {
+                      getParentActivity().startActivity(new android.content.Intent(getParentActivity(), tw.nekomimi.nekogram.settings.AltVoskActivity.class));
+                  }
+          """
+          if c.count(click_anchor) != 1:
+              raise SystemExit("Could not locate chat transcription settings click handler")
+          c = c.replace(click_anchor, click_new, 1)
+
+          bind_anchor = """                } else if (position == cellGroup.rows.indexOf(transcribeProviderOpenAiRow)) {
+                              textCell.setTextAndValue(getString(R.string.TranscribeProviderOpenAI), "", true);
+          """
+          bind_new = """                } else if (position == cellGroup.rows.indexOf(transcribeProviderOpenAiRow)) {
+                              textCell.setTextAndValue(getString(R.string.TranscribeProviderOpenAI), "", true);
+                          } else if (position == cellGroup.rows.indexOf(voskModelsRow)) {
+                              textCell.setTextAndValue(getString(R.string.VoskModels), getString(R.string.VoskModelsOpen), true);
+          """
+          if c.count(bind_anchor) != 1:
+              raise SystemExit("Could not locate Vosk model settings row binding")
+          c = c.replace(bind_anchor, bind_new, 1)
+          settings.write_text(c)
+          print("Connected Vosk to Nagram's native voice-message transcription button and provider settings.")
           print("Integrated Vosk Android runtime, model manager, audio decoder and share target.")
           PY
 
