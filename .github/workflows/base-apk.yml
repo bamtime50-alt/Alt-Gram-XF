@@ -2,6 +2,11 @@ name: Alt Gram XF base APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/base-apk.yml
 
 permissions:
   contents: read
