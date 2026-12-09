@@ -76,6 +76,353 @@ jobs:
           test -s TMessagesProj/release.keystore
           test -s TMessagesProj/google-services.json
 
+
+      - name: Apply Alt Gram XF branding
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          import re
+
+          root = Path("TMessagesProj/src/main")
+          strings = root / "res/values/strings.xml"
+          s = strings.read_text()
+          s, count = re.subn(r'(<string name="AppName">).*?(</string>)', lambda x: x.group(1) + "Alt Gram XF" + x.group(2), s, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate AppName string")
+          strings.write_text(s)
+
+          manifest = root / "AndroidManifest.xml"
+          m = manifest.read_text()
+          m = m.replace('android:icon="@mipmap/ic_launcher_nagram_dark_blue"', 'android:icon="@mipmap/alt_xf"')
+          m = m.replace('android:roundIcon="@mipmap/ic_launcher_nagram_dark_blue_round"', 'android:roundIcon="@mipmap/alt_xf_round"')
+          m = m.replace('android:name="org.telegram.messenger.DarkBlueIcon"\n            android:targetActivity', 'android:name="org.telegram.messenger.DarkBlueIcon"\n            android:targetActivity')
+          m = m.replace('android:enabled="true"\n            android:name="org.telegram.messenger.DarkBlueIcon"', 'android:enabled="false"\n            android:name="org.telegram.messenger.DarkBlueIcon"')
+          aliases = '''        <activity-alias
+              android:enabled="true"
+              android:name="org.telegram.messenger.AltXFIcon"
+              android:targetActivity="org.telegram.ui.LaunchActivity"
+              android:icon="@mipmap/alt_xf"
+              android:roundIcon="@mipmap/alt_xf_round"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                  <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+              </intent-filter>
+              <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+          </activity-alias>
+          <activity-alias
+              android:enabled="false"
+              android:name="org.telegram.messenger.XFIcon"
+              android:targetActivity="org.telegram.ui.LaunchActivity"
+              android:icon="@mipmap/xf"
+              android:roundIcon="@mipmap/xf_round"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                  <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+              </intent-filter>
+              <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+          </activity-alias>
+
+          '''
+          marker = '        <activity-alias\n            android:enabled="false"\n            android:name="org.telegram.messenger.DefaultIcon"'
+          if marker not in m:
+              raise SystemExit("Could not find launcher alias insertion point")
+          m = m.replace(marker, aliases + marker, 1)
+          manifest.write_text(m)
+
+          res = root / "res"
+          nodpi = res / "mipmap-nodpi"
+          nodpi.mkdir(parents=True, exist_ok=True)
+          font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          def make_icon(label, name):
+              im = Image.new("RGBA", (512, 512), (0, 0, 0, 255))
+              draw = ImageDraw.Draw(im)
+              font_size = 112 if len(label) > 3 else 154
+              font = ImageFont.truetype(font_path, font_size)
+              box = draw.textbbox((0, 0), label, font=font, stroke_width=0)
+              x = (512 - (box[2] - box[0])) / 2 - box[0]
+              y = (512 - (box[3] - box[1])) / 2 - box[1] - 4
+              draw.text((x, y), label, font=font, fill=(255, 255, 255, 255))
+              im.save(nodpi / f"{name}.png")
+              for density, size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
+                  d = res / f"mipmap-{density}"
+                  d.mkdir(parents=True, exist_ok=True)
+                  im.resize((size,size), Image.Resampling.LANCZOS).save(d / f"{name}.png")
+          make_icon("ALT XF", "alt_xf")
+          make_icon("XF", "xf")
+          for name in ("alt_xf", "xf"):
+              xml = f'''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@mipmap/{name}" />
+          </adaptive-icon>
+          '''
+              for suffix in ("", "_round"):
+                  p = res / "mipmap-anydpi-v26" / f"{name}{suffix}.xml"
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_text(xml)
+          PY
+
+      - name: Set Alt Gram XF version label in settings
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AndroidUtil.java")
+          s = p.read_text()
+          start = s.index("    public static String getVersionText() {")
+          end = s.index("\n    }", start) + len("\n    }")
+          replacement = '    public static String getVersionText() {\n        return "ALT Gram XF v13.2.2 by Setsuna";\n    }'
+          p.write_text(s[:start] + replacement + s[end:])
+          print("Updated the Settings screen version label")
+          PY
+
+      - name: Replace About screen with Alt Gram XF description
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAboutActivity.java")
+          p.write_text("""package tw.nekomimi.nekogram.settings;
+
+          import static org.telegram.messenger.LocaleController.getString;
+
+          import android.content.Context;
+          import androidx.annotation.NonNull;
+          import androidx.recyclerview.widget.RecyclerView;
+          import org.telegram.messenger.R;
+          import org.telegram.ui.Cells.TextDetailSettingsCell;
+
+          public class NekoAboutActivity extends BaseNekoSettingsActivity {
+              private int aboutRow;
+
+              @Override
+              protected boolean useSimpleActionBar() {
+                  return true;
+              }
+
+              @Override
+              protected void updateRows() {
+                  super.updateRows();
+                  aboutRow = addRow();
+              }
+
+              @Override
+              protected String getActionBarTitle() {
+                  return getString(R.string.About);
+              }
+
+              @Override
+              protected BaseListAdapter createAdapter(Context context) {
+                  return new ListAdapter(context);
+              }
+
+              private class ListAdapter extends BaseListAdapter {
+                  ListAdapter(Context context) {
+                      super(context);
+                  }
+
+                  @Override
+                  public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
+                      if (position == aboutRow) {
+                          TextDetailSettingsCell cell = (TextDetailSettingsCell) holder.itemView;
+                          cell.setMultilineDetail(true);
+                          cell.setTextAndValue(
+                                  "ALT Gram XF v13.2.2 by Setsuna",
+                                  "Форк ALT Gram XF с дополнительными функциями. Включает большинство функций из Nagram XF, Aprel Gram и AyuGram.",
+                                  false
+                          );
+                      }
+                  }
+
+                  @Override
+                  public int getItemViewType(int position) {
+                      return TYPE_DETAIL_SETTINGS;
+                  }
+              }
+          }
+          """)
+          print("Replaced About screen contents with the requested title and description")
+          PY
+
+      - name: Rename Nagram settings menu label
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/res/values-ru-rRU/strings_na.xml")
+          s = p.read_text()
+          old = '<string name="N_Config">Настройки N</string>'
+          new = '<string name="N_Config">Настройки Alt</string>'
+          if old not in s:
+              raise SystemExit("Could not find the Russian Nagram settings menu label")
+          p.write_text(s.replace(old, new, 1))
+          print("Renamed the Nagram settings menu item to Настройки Alt")
+          PY
+
+      - name: Enable iOS-style floating navigation bar
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt")
+          s = p.read_text()
+          old_mode = '''    val mainTabsDisplayMode =
+        addConfig(
+            "MainTabsDisplayMode",
+            ConfigItem.configTypeInt,
+            0
+        )'''
+          new_mode = '''    val mainTabsDisplayMode =
+        addConfig(
+            "MainTabsDisplayMode",
+            ConfigItem.configTypeInt,
+            2
+        )'''
+          if old_mode not in s:
+              raise SystemExit("Could not find MainTabsDisplayMode default; refusing an unsafe patch")
+          s = s.replace(old_mode, new_mode, 1)
+          p.write_text(s)
+          print("Enabled floating (iOS-style) bottom navigation by default")
+          PY
+
+      - name: Organize Alt experimental settings
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("TMessagesProj/src/main")
+          exp_path = root / "java/tw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity.java"
+          exp = exp_path.read_text()
+
+          # Add the Alt functions group at the end of the Experimental settings screen.
+          anchor = '    private final AbstractConfigCell dividerPangu = cellGroup.appendCell(new ConfigCellDivider());'
+          addition = anchor + '''
+          
+              // Alt functions
+              private final AbstractConfigCell headerAltFunctions = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.AltFunctions)));
+              private final AbstractConfigCell voiceTranscriptionRow = cellGroup.appendCell(new ConfigCellCustom("AltVoiceTranscription", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
+              private final AbstractConfigCell dockBarSettingsRow = cellGroup.appendCell(new ConfigCellCustom("AltDockBarSettings", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));'''
+          if exp.count(anchor) != 1:
+              raise SystemExit("Could not locate Experimental settings insertion point")
+          exp = exp.replace(anchor, addition, 1)
+
+          # Route the two new rows. Vosk is clearly marked unavailable until its engine is integrated.
+          click_anchor = '''        } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          click_add = '''        } else if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
+                      new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                              .setTitle(getString(R.string.AltVoiceTranscription))
+                              .setMessage(getString(R.string.AltVoskNotIntegrated))
+                              .setNegativeButton(getString(R.string.Cancel), null)
+                              .show();
+                  } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
+                      final int[] modes = {
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_SHOW,
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE,
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_FLOATING
+                      };
+                      String[] names = {
+                              getString(R.string.MainTabsDisplayModeShow),
+                              getString(R.string.MainTabsDisplayModeHide),
+                              getString(R.string.MainTabsDisplayModeFloating)
+                      };
+                      int selected = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
+                      showSingleChoiceDialog(getParentActivity(), R.string.AltDockBarSettings, names, selected, getResourceProvider(), i -> {
+                          tw.nekomimi.nekogram.helpers.MainTabsHelper.setBottomBarDisplayMode(modes[i]);
+                          org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.mainTabsLayoutChanged);
+                          if (listAdapter != null) {
+                              int rowIndex = cellGroup.rows.indexOf(dockBarSettingsRow);
+                              if (rowIndex >= 0) listAdapter.notifyItemChanged(rowIndex);
+                          }
+                      });
+                  } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          if exp.count(click_anchor) != 1:
+              raise SystemExit("Could not locate Experimental custom-row click handler")
+          exp = exp.replace(click_anchor, click_add, 1)
+
+          # Bind readable values for the two Alt rows.
+          bind_anchor = '''                if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          bind_add = '''                if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
+                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskUnavailable), true);
+                          } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
+                              int mode = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
+                              String value = mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE
+                                      ? getString(R.string.MainTabsDisplayModeHide)
+                                      : mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_FLOATING
+                                      ? getString(R.string.MainTabsDisplayModeFloating)
+                                      : getString(R.string.MainTabsDisplayModeShow);
+                              textSettingsCell.setTextAndValue(getString(R.string.AltDockBarSettings), value, true);
+                          } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          if exp.count(bind_anchor) != 1:
+              raise SystemExit("Could not locate Experimental custom-row binding")
+          exp = exp.replace(bind_anchor, bind_add, 1)
+          exp_path.write_text(exp)
+
+          # Remove the dock-bar mode control from the old Main Tabs screen.
+          tabs_path = root / "java/tw/nekomimi/nekogram/settings/MainTabsCustomizeActivity.java"
+          tabs = tabs_path.read_text()
+          field = '    private final AbstractConfigCell bottomBarDisplayModeRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsDisplayMode", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));\n'
+          if tabs.count(field) != 1:
+              raise SystemExit("Could not locate old dock-bar row")
+          tabs = tabs.replace(field, "", 1)
+          branch = '''        } else if (row == bottomBarDisplayModeRow) {
+                      showBottomBarDisplayModeDialog();
+          '''
+          if tabs.count(branch) != 1:
+              raise SystemExit("Could not locate old dock-bar click branch")
+          tabs = tabs.replace(branch, "", 1)
+          methods = re.compile(r'    private String getBottomBarDisplayModeTitle\(\) \{.*?\n    private void saveAndNotify\(\)', re.S)
+          tabs, count = methods.subn('    private void saveAndNotify()', tabs, count=1)
+          if count != 1:
+              raise SystemExit("Could not remove old dock-bar dialog methods")
+          binding = '''            } else if (row == bottomBarDisplayModeRow) {
+                          TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                          cell.setTextAndValue(getString(R.string.MainTabsDisplayMode), getBottomBarDisplayModeTitle(), false);
+          '''
+          if tabs.count(binding) != 1:
+              raise SystemExit("Could not locate old dock-bar row binding")
+          tabs = tabs.replace(binding, "", 1)
+          tabs_path.write_text(tabs)
+
+          # Add default and Russian labels for the new settings rows.
+          for relative, labels in [
+              ("res/values/strings_na.xml", {
+                  "AltFunctions": "Alt functions",
+                  "AltVoiceTranscription": "Voice message transcription",
+                  "AltDockBarSettings": "Dock bar settings",
+                  "AltVoskNotIntegrated": "Offline Vosk voice transcription has not been integrated yet."
+              }),
+              ("res/values-ru-rRU/strings_na.xml", {
+                  "AltFunctions": "Функции Alt",
+                  "AltVoiceTranscription": "Расшифровка голосовых",
+                  "AltDockBarSettings": "Настройки док бара",
+                  "AltVoskNotIntegrated": "Офлайн-распознавание Vosk пока не подключено. Этот пункт станет рабочим после интеграции движка и языковых моделей."
+              })
+          ]:
+              path = root / relative
+              xml = path.read_text()
+              for key, value in labels.items():
+                  if f'name="{key}"' not in xml:
+                      xml = xml.replace("</resources>", f'    <string name="{key}">{value}</string>\n</resources>')
+              path.write_text(xml)
+
+          print("Added Alt functions section; moved dock-bar mode setting out of Main Tabs settings.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
