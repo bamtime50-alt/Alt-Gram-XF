@@ -76,6 +76,100 @@ jobs:
           test -s TMessagesProj/release.keystore
           test -s TMessagesProj/google-services.json
 
+
+      - name: Apply Alt Gram XF branding
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pillow
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          import re
+
+          root = Path("TMessagesProj/src/main")
+          strings = root / "res/values/strings.xml"
+          s = strings.read_text()
+          s, count = re.subn(r'(<string name="AppName">).*?(</string>)', r'\\1Alt Gram XF\\2', s, count=1)
+          if count != 1:
+              raise SystemExit("Could not locate AppName string")
+          strings.write_text(s)
+
+          manifest = root / "AndroidManifest.xml"
+          m = manifest.read_text()
+          m = m.replace('android:icon="@mipmap/ic_launcher_nagram_dark_blue"', 'android:icon="@mipmap/alt_xf"')
+          m = m.replace('android:roundIcon="@mipmap/ic_launcher_nagram_dark_blue_round"', 'android:roundIcon="@mipmap/alt_xf_round"')
+          m = m.replace('android:name="org.telegram.messenger.DarkBlueIcon"\n            android:targetActivity', 'android:name="org.telegram.messenger.DarkBlueIcon"\n            android:targetActivity')
+          m = re.sub(r'(android:name="org\\.telegram\\.messenger\\.DarkBlueIcon"[\\s\\S]*?android:enabled=")true(")', r'\\1false\\2', m, count=1)
+          aliases = '''        <activity-alias
+              android:enabled="true"
+              android:name="org.telegram.messenger.AltXFIcon"
+              android:targetActivity="org.telegram.ui.LaunchActivity"
+              android:icon="@mipmap/alt_xf"
+              android:roundIcon="@mipmap/alt_xf_round"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                  <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+              </intent-filter>
+              <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+          </activity-alias>
+          <activity-alias
+              android:enabled="false"
+              android:name="org.telegram.messenger.XFIcon"
+              android:targetActivity="org.telegram.ui.LaunchActivity"
+              android:icon="@mipmap/xf"
+              android:roundIcon="@mipmap/xf_round"
+              android:exported="true">
+              <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                  <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+              </intent-filter>
+              <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+          </activity-alias>
+
+          '''
+          marker = '        <activity-alias\n            android:enabled="false"\n            android:name="org.telegram.messenger.DefaultIcon"'
+          if marker not in m:
+              raise SystemExit("Could not find launcher alias insertion point")
+          m = m.replace(marker, aliases + marker, 1)
+          manifest.write_text(m)
+
+          res = root / "res"
+          nodpi = res / "mipmap-nodpi"
+          nodpi.mkdir(parents=True, exist_ok=True)
+          font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          def make_icon(label, name):
+              im = Image.new("RGBA", (512, 512), (0, 0, 0, 255))
+              draw = ImageDraw.Draw(im)
+              font_size = 112 if len(label) > 3 else 154
+              font = ImageFont.truetype(font_path, font_size)
+              box = draw.textbbox((0, 0), label, font=font, stroke_width=0)
+              x = (512 - (box[2] - box[0])) / 2 - box[0]
+              y = (512 - (box[3] - box[1])) / 2 - box[1] - 4
+              draw.text((x, y), label, font=font, fill=(255, 255, 255, 255))
+              im.save(nodpi / f"{name}.png")
+              for density, size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
+                  d = res / f"mipmap-{density}"
+                  d.mkdir(parents=True, exist_ok=True)
+                  im.resize((size,size), Image.Resampling.LANCZOS).save(d / f"{name}.png")
+          make_icon("ALT XF", "alt_xf")
+          make_icon("XF", "xf")
+          for name in ("alt_xf", "xf"):
+              xml = f'''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@mipmap/{name}" />
+          </adaptive-icon>
+          '''
+              for suffix in ("", "_round"):
+                  p = res / "mipmap-anydpi-v26" / f"{name}{suffix}.xml"
+                  p.parent.mkdir(parents=True, exist_ok=True)
+                  p.write_text(xml)
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
