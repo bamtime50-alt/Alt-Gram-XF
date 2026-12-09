@@ -213,6 +213,132 @@ a
           print("Enabled floating (iOS-style) bottom navigation by default")
           PY
 
+      - name: Organize Alt experimental settings
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("TMessagesProj/src/main")
+          exp_path = root / "java/tw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity.java"
+          exp = exp_path.read_text()
+
+          # Add the Alt functions group at the end of the Experimental settings screen.
+          anchor = '    private final AbstractConfigCell dividerPangu = cellGroup.appendCell(new ConfigCellDivider());'
+          addition = anchor + '''
+          
+              // Alt functions
+              private final AbstractConfigCell headerAltFunctions = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.AltFunctions)));
+              private final AbstractConfigCell voiceTranscriptionRow = cellGroup.appendCell(new ConfigCellCustom("AltVoiceTranscription", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));
+              private final AbstractConfigCell dockBarSettingsRow = cellGroup.appendCell(new ConfigCellCustom("AltDockBarSettings", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));'''
+          if exp.count(anchor) != 1:
+              raise SystemExit("Could not locate Experimental settings insertion point")
+          exp = exp.replace(anchor, addition, 1)
+
+          # Route the two new rows. Vosk is clearly marked unavailable until its engine is integrated.
+          click_anchor = '''        } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          click_add = '''        } else if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
+                      new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                              .setTitle(getString(R.string.AltVoiceTranscription))
+                              .setMessage(getString(R.string.AltVoskNotIntegrated))
+                              .setNegativeButton(getString(R.string.Cancel), null)
+                              .show();
+                  } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
+                      final int[] modes = {
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_SHOW,
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE,
+                              tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_FLOATING
+                      };
+                      String[] names = {
+                              getString(R.string.MainTabsDisplayModeShow),
+                              getString(R.string.MainTabsDisplayModeHide),
+                              getString(R.string.MainTabsDisplayModeFloating)
+                      };
+                      int selected = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
+                      showSingleChoiceDialog(getParentActivity(), R.string.AltDockBarSettings, names, selected, getResourceProvider(), i -> {
+                          tw.nekomimi.nekogram.helpers.MainTabsHelper.setBottomBarDisplayMode(modes[i]);
+                          org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.mainTabsLayoutChanged);
+                          if (listAdapter != null) {
+                              int rowIndex = cellGroup.rows.indexOf(dockBarSettingsRow);
+                              if (rowIndex >= 0) listAdapter.notifyItemChanged(rowIndex);
+                          }
+                      });
+                  } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          if exp.count(click_anchor) != 1:
+              raise SystemExit("Could not locate Experimental custom-row click handler")
+          exp = exp.replace(click_anchor, click_add, 1)
+
+          # Bind readable values for the two Alt rows.
+          bind_anchor = '''                if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          bind_add = '''                if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
+                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskUnavailable), true);
+                          } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
+                              int mode = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
+                              String value = mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE
+                                      ? getString(R.string.MainTabsDisplayModeHide)
+                                      : mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_FLOATING
+                                      ? getString(R.string.MainTabsDisplayModeFloating)
+                                      : getString(R.string.MainTabsDisplayModeShow);
+                              textSettingsCell.setTextAndValue(getString(R.string.AltDockBarSettings), value, true);
+                          } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
+          if exp.count(bind_anchor) != 1:
+              raise SystemExit("Could not locate Experimental custom-row binding")
+          exp = exp.replace(bind_anchor, bind_add, 1)
+          exp_path.write_text(exp)
+
+          # Remove the dock-bar mode control from the old Main Tabs screen.
+          tabs_path = root / "java/tw/nekomimi/nekogram/settings/MainTabsCustomizeActivity.java"
+          tabs = tabs_path.read_text()
+          field = '    private final AbstractConfigCell bottomBarDisplayModeRow = cellGroup.appendCell(new ConfigCellCustom("MainTabsDisplayMode", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));\n'
+          if tabs.count(field) != 1:
+              raise SystemExit("Could not locate old dock-bar row")
+          tabs = tabs.replace(field, "", 1)
+          branch = '''        } else if (row == bottomBarDisplayModeRow) {
+                      showBottomBarDisplayModeDialog();
+          '''
+          if tabs.count(branch) != 1:
+              raise SystemExit("Could not locate old dock-bar click branch")
+          tabs = tabs.replace(branch, "", 1)
+          methods = re.compile(r'    private String getBottomBarDisplayModeTitle\(\) \{.*?\n    private void saveAndNotify\(\)', re.S)
+          tabs, count = methods.subn('    private void saveAndNotify(', tabs, count=1)
+          if count != 1:
+              raise SystemExit("Could not remove old dock-bar dialog methods")
+          binding = '''            } else if (row == bottomBarDisplayModeRow) {
+                          TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                          cell.setTextAndValue(getString(R.string.MainTabsDisplayMode), getBottomBarDisplayModeTitle(), false);
+          '''
+          if tabs.count(binding) != 1:
+              raise SystemExit("Could not locate old dock-bar row binding")
+          tabs = tabs.replace(binding, "", 1)
+          tabs_path.write_text(tabs)
+
+          # Add default and Russian labels for the new settings rows.
+          for relative, labels in [
+              ("res/values/strings_na.xml", {
+                  "AltFunctions": "Alt functions",
+                  "AltVoiceTranscription": "Voice message transcription",
+                  "AltDockBarSettings": "Dock bar settings",
+                  "AltVoskNotIntegrated": "Offline Vosk voice transcription has not been integrated yet."
+              }),
+              ("res/values-ru-rRU/strings_na.xml", {
+                  "AltFunctions": "Функции Alt",
+                  "AltVoiceTranscription": "Расшифровка голосовых",
+                  "AltDockBarSettings": "Настройки док бара",
+                  "AltVoskNotIntegrated": "Офлайн-распознавание Vosk пока не подключено. Этот пункт станет рабочим после интеграции движка и языковых моделей."
+              })
+          ]:
+              path = root / relative
+              xml = path.read_text()
+              for key, value in labels.items():
+                  if f'name="{key}"' not in xml:
+                      xml = xml.replace("</resources>", f'    <string name="{key}">{value}</string>\n</resources>')
+              path.write_text(xml)
+
+          print("Added Alt functions section; moved dock-bar mode setting out of Main Tabs settings.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
