@@ -176,16 +176,80 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
-          import re
           p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AndroidUtil.java")
           s = p.read_text()
-          pattern = r'public static String getVersionText\\(\\) \\{.*?\\n    \\}'
-          replacement = 'public static String getVersionText() {\\n        return "ALT Gram XF test 1 v13.2.2 arm64-v8a";\\n    }'
-          updated, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
-          if count != 1:
-              raise SystemExit("Could not locate app version label method")
-          p.write_text(updated)
+          start = s.index("    public static String getVersionText() {")
+          end = s.index("\n    }", start) + len("\n    }")
+          replacement = '    public static String getVersionText() {\n        return "ALT Gram XF v13.2.2 by Setsuna";\n    }'
+          p.write_text(s[:start] + replacement + s[end:])
           print("Updated the Settings screen version label")
+          PY
+
+      - name: Replace About screen with Alt Gram XF description
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAboutActivity.java")
+          p.write_text("""package tw.nekomimi.nekogram.settings;
+
+          import android.content.Context;
+          import androidx.annotation.NonNull;
+          import androidx.recyclerview.widget.RecyclerView;
+          import org.telegram.messenger.R;
+          import org.telegram.ui.Cells.TextDetailSettingsCell;
+
+          public class NekoAboutActivity extends BaseNekoSettingsActivity {
+              private int aboutRow;
+
+              @Override
+              protected boolean useSimpleActionBar() {
+                  return true;
+              }
+
+              @Override
+              protected void updateRows() {
+                  super.updateRows();
+                  aboutRow = addRow();
+              }
+
+              @Override
+              protected String getActionBarTitle() {
+                  return getString(R.string.About);
+              }
+
+              @Override
+              protected BaseListAdapter createAdapter(Context context) {
+                  return new ListAdapter(context);
+              }
+
+              private class ListAdapter extends BaseListAdapter {
+                  ListAdapter(Context context) {
+                      super(context);
+                  }
+
+                  @Override
+                  public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
+                      if (position == aboutRow) {
+                          TextDetailSettingsCell cell = (TextDetailSettingsCell) holder.itemView;
+                          cell.setMultilineDetail(true);
+                          cell.setTextAndValue(
+                                  "ALT Gram XF v13.2.2 by Setsuna",
+                                  "Форк ALT Gram XF с дополнительными функциями. Включает большинство функций из Nagram XF, Aprel Gram и AyuGram.",
+                                  false
+                          );
+                      }
+                  }
+
+                  @Override
+                  public int getItemViewType(int position) {
+                      return TYPE_DETAIL_SETTINGS;
+                  }
+              }
+          }
+          """)
+          print("Replaced About screen contents with the requested title and description")
           PY
 
       - name: Rename Nagram settings menu label
@@ -203,7 +267,7 @@ jobs:
           p.write_text(s.replace(old, new, 1))
           print("Renamed the Nagram settings menu item to Настройки Alt")
           PY
-a
+
       - name: Enable iOS-style floating navigation bar
         working-directory: upstream
         run: |
