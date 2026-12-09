@@ -170,6 +170,24 @@ jobs:
                   p.write_text(xml)
           PY
 
+      - name: Set Alt Gram XF version label in settings
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/utils/AndroidUtil.java")
+          s = p.read_text()
+          pattern = r'public static String getVersionText\\(\\) \\{.*?\\n    \\}'
+          replacement = 'public static String getVersionText() {\\n        return "ALT Gram XF test 1 v13.2.2 arm64-v8a";\\n    }'
+          updated, count = re.subn(pattern, replacement, s, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Could not locate app version label method")
+          p.write_text(updated)
+          print("Updated the Settings screen version label")
+          PY
+
       - name: Rename Nagram settings menu label
         working-directory: upstream
         run: |
