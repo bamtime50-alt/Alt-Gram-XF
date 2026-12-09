@@ -444,7 +444,7 @@ jobs:
 
           gradle = Path("TMessagesProj/build.gradle")
           s = gradle.read_text()
-          dependencies = "    implementation('com.alphacephei:vosk-android:0.3.75@aar')\\n    implementation('net.java.dev.jna:jna:5.18.1@aar')\\n"
+          dependency = "    implementation('com.alphacephei:vosk-android:0.3.75@aar')\n    implementation('net.java.dev.jna:jna:5.18.1@aar')\n"
           if "com.alphacephei:vosk-android" not in s:
               idx = s.rfind("dependencies {")
               if idx < 0:
@@ -486,9 +486,9 @@ jobs:
           # Vosk and JNA use native/reflection entry points; keep them through R8 shrinking.
           rules = Path("TMessagesProj/proguard-rules.pro")
           rule_text = rules.read_text()
-          keep_rules = "-keep class org.vosk.** { *; }\\n-keep class com.sun.jna.** { *; }\\n-dontwarn com.sun.jna.**\\n"
+          keep_rules = "-keep class org.vosk.** { *; }\n-keep class com.sun.jna.** { *; }\n-dontwarn com.sun.jna.**\n"
           if "org.vosk.**" not in rule_text:
-              rules.write_text(rule_text + "\\n" + keep_rules)
+              rules.write_text(rule_text + "\n" + keep_rules)
 
           # Source is versioned under integration/ and copied into the upstream Telegram checkout.
           # Wire the existing Telegram voice-message transcription button to the local engine.
@@ -503,7 +503,7 @@ jobs:
               provider_default = "            default -> false;"
               if h.count(provider_default) != 1:
                   raise SystemExit("Could not uniquely locate TranscribeHelper provider configuration switch")
-              h = h.replace(provider_default, "            case TRANSCRIBE_VOSK -> true;\\n" + provider_default, 1)
+              h = h.replace(provider_default, "            case TRANSCRIBE_VOSK -> true;\n" + provider_default, 1)
               old_request = "            case TRANSCRIBE_WORKERSAI -> requestWorkersAi(path, video, callback);"
               new_request = old_request + "\n            case TRANSCRIBE_VOSK -> AltVoskActivity.transcribeFile(ApplicationLoader.applicationContext, path, callback);"
               if old_request not in h:
