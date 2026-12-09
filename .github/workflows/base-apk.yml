@@ -469,10 +469,11 @@ jobs:
           </activity>
           """
           if "tw.nekomimi.nekogram.settings.AltVoskActivity" not in m:
-              marker = "    <application\n"
-              if marker not in m:
-                  raise SystemExit("Could not locate application manifest element")
-              m = m.replace(marker, marker + activity, 1)
+              marker = "</application>"
+              idx = m.rfind(marker)
+              if idx < 0:
+                  raise SystemExit("Could not locate closing application manifest tag")
+              m = m[:idx] + activity + "\n    " + m[idx:]
               manifest.write_text(m)
 
           source = Path("../integration/AltVoskActivity.java")
