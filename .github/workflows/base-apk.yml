@@ -334,11 +334,7 @@ jobs:
           # Route the two new rows. Vosk is clearly marked unavailable until its engine is integrated.
           click_anchor = '''        } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
           click_add = '''        } else if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
-                      new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                              .setTitle(getString(R.string.AltVoiceTranscription))
-                              .setMessage(getString(R.string.AltVoskNotIntegrated))
-                              .setNegativeButton(getString(R.string.Cancel), null)
-                              .show();
+                      getParentActivity().startActivity(new android.content.Intent(getParentActivity(), tw.nekomimi.nekogram.settings.AltVoskActivity.class));
                   } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
                       final int[] modes = {
                               tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_SHOW,
@@ -367,7 +363,7 @@ jobs:
           # Bind readable values for the two Alt rows.
           bind_anchor = '''                if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
           bind_add = '''                if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
-                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskNotIntegrated), true);
+                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskReady), true);
                           } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
                               int mode = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
                               String value = mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE
@@ -414,13 +410,13 @@ jobs:
                   "AltFunctions": "Alt functions",
                   "AltVoiceTranscription": "Voice message transcription",
                   "AltDockBarSettings": "Dock bar settings",
-                  "AltVoskNotIntegrated": "Offline Vosk voice transcription has not been integrated yet."
+                  "AltVoskReady": "Models and offline transcription"
               }),
               ("res/values-ru-rRU/strings_na.xml", {
                   "AltFunctions": "Функции Alt",
                   "AltVoiceTranscription": "Расшифровка голосовых",
                   "AltDockBarSettings": "Настройки док бара",
-                  "AltVoskNotIntegrated": "Офлайн-распознавание Vosk пока не подключено. Этот пункт станет рабочим после интеграции движка и языковых моделей."
+                  "AltVoskReady": "Модели и офлайн-распознавание"
               })
           ]:
               path = root / relative
@@ -433,111 +429,54 @@ jobs:
           print("Added Alt functions section; moved dock-bar mode setting out of Main Tabs settings.")
           PY
 
-      - name: Add dock-bar label visibility setting without resizing the dock
+      - name: Integrate Vosk offline voice transcription
         working-directory: upstream
         run: |
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
 
-          # Keep label views measured and laid out; hide only their pixels.
-          p = Path("TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java")
-          s = p.read_text()
-          old = """        if (!titleVisible && getMeasuredHeight() > 0 && activeIcon.getMeasuredHeight() > 0) {
-              float targetCenterY = getMeasuredHeight() / 2f;
-              float currentCenterY = activeIcon.getTop() + activeIcon.getMeasuredHeight() / 2f;
-              shift = targetCenterY - currentCenterY;
-          }"""
-          if old in s:
-              s = s.replace(old, """        // Keep the icon in its original slot when labels are transparent.""", 1)
-          old = """        titleVisible = visible;
-          textView.setVisibility(visible ? VISIBLE : GONE);
-          updateIconVerticalPosition();
-          requestLayout();
-          invalidate();"""
-          new = """        titleVisible = visible;
-          // Alpha hides the label visually while preserving its measured width and height.
-          textView.setVisibility(VISIBLE);
-          textView.setAlpha(visible ? 1f : 0f);
-          if (!visible) {
-              setContentDescription(textView.getText());
-          } else {
-              setContentDescription(null);
-          }
-          requestLayout();
-          invalidate();"""
-          if old not in s:
-              raise SystemExit("Could not locate GlassTabView.setTitleVisible implementation")
-          s = s.replace(old, new, 1)
-          old = """        if (!titleVisible || textView.getVisibility() != VISIBLE) {
-              return 0;
-          }
-          return defaultTextPaint.measureText(textView.getText().toString());"""
-          new = """        if (textView.getVisibility() != VISIBLE) {
-              return 0;
-          }
-          // Width remains reserved even when the label is transparent.
-          return defaultTextPaint.measureText(textView.getText().toString());"""
-          if old not in s:
-              raise SystemExit("Could not locate GlassTabView.measureTextWidth implementation")
-          s = s.replace(old, new, 1)
-          p.write_text(s)
+          gradle = Path("TMessagesProj/build.gradle")
+          s = gradle.read_text()
+          dependency = "    implementation 'com.alphacephei:vosk-android:0.3.75'\\n"
+          if "com.alphacephei:vosk-android" not in s:
+              idx = s.rfind("dependencies {")
+              if idx < 0:
+                  raise SystemExit("Could not locate app dependencies block for Vosk")
+              pos = idx + len("dependencies {\\n")
+              s = s[:pos] + dependency + s[pos:]
+              gradle.write_text(s)
 
-          # Add a separate Alt setting for showing/hiding dock labels.
-          p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity.java")
-          s = p.read_text()
-          anchor = '    private final AbstractConfigCell dockBarSettingsRow = cellGroup.appendCell(new ConfigCellCustom("AltDockBarSettings", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));'
-          addition = anchor + '\n    private final AbstractConfigCell dockBarLabelsRow = cellGroup.appendCell(new ConfigCellCustom("AltDockBarLabels", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true));'
-          if s.count(anchor) != 1:
-              raise SystemExit("Could not locate Alt dock-bar settings row")
-          s = s.replace(anchor, addition, 1)
+          manifest = Path("TMessagesProj/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          activity = """        <activity
+              android:name="tw.nekomimi.nekogram.settings.AltVoskActivity"
+              android:exported="true"
+              android:launchMode="singleTop"
+              android:label="Офлайн-распознавание Vosk"
+              android:theme="@style/Theme.TMessages.Start">
+              <intent-filter>
+                  <action android:name="android.intent.action.SEND" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <data android:mimeType="audio/*" />
+              </intent-filter>
+          </activity>
+          """
+          if "tw.nekomimi.nekogram.settings.AltVoskActivity" not in m:
+              marker = "    <application\\n"
+              if marker not in m:
+                  raise SystemExit("Could not locate application manifest element")
+              m = m.replace(marker, marker + activity, 1)
+              manifest.write_text(m)
 
-          click_anchor = '''                  } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
-          click_add = '''                  } else if (position == cellGroup.rows.indexOf(dockBarLabelsRow)) {
-                      tw.nekomimi.nekogram.NekoConfig.getPreferences().edit().apply();
-                      xyz.nextalone.nagram.NaConfig.INSTANCE.getMainTabsHideTitles().toggleConfigBool();
-                      org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.mainTabsLayoutChanged);
-                      if (listAdapter != null) {
-                          int rowIndex = cellGroup.rows.indexOf(dockBarLabelsRow);
-                          if (rowIndex >= 0) listAdapter.notifyItemChanged(rowIndex);
-                      }
-                  } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
-          if s.count(click_anchor) != 1:
-              raise SystemExit("Could not locate Alt dock-bar click handler")
-          s = s.replace(click_anchor, click_add, 1)
+          source = Path("../integration/AltVoskActivity.java")
+          if not source.is_file():
+              raise SystemExit("Missing integration/AltVoskActivity.java in project checkout")
+          target = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/AltVoskActivity.java")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(source.read_text())
 
-          bind_anchor = '''                          } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
-          bind_add = '''                          } else if (position == cellGroup.rows.indexOf(dockBarLabelsRow)) {
-                              boolean labelsVisible = !xyz.nextalone.nagram.NaConfig.INSTANCE.getMainTabsHideTitles().Bool();
-                              textSettingsCell.setTextAndValue(getString(R.string.AltDockBarLabels), labelsVisible ? getString(R.string.AltDockBarLabelsOn) : getString(R.string.AltDockBarLabelsOff), true);
-                          } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
-          if s.count(bind_anchor) != 1:
-              raise SystemExit("Could not locate Alt dock-bar row binding")
-          s = s.replace(bind_anchor, bind_add, 1)
-          p.write_text(s)
-
-          # Add labels in both base and Russian resources.
-          root = Path("TMessagesProj/src/main")
-          for relative, labels in [
-              ("res/values/strings_na.xml", {
-                  "AltDockBarLabels": "Show dock labels",
-                  "AltDockBarLabelsOn": "Shown",
-                  "AltDockBarLabelsOff": "Hidden"
-              }),
-              ("res/values-ru-rRU/strings_na.xml", {
-                  "AltDockBarLabels": "Показывать подписи док-бара",
-                  "AltDockBarLabelsOn": "Включены",
-                  "AltDockBarLabelsOff": "Скрыты"
-              })
-          ]:
-              path = root / relative
-              xml = path.read_text()
-              for key, value in labels.items():
-                  if f'name="{key}"' not in xml:
-                      xml = xml.replace("</resources>", f'    <string name="{key}">{value}</string>\\n</resources>')
-              path.write_text(xml)
-
-          print("Added dock label visibility toggle; labels keep their layout space when hidden.")
+          print("Integrated Vosk Android runtime, model manager, audio decoder and share target.")
           PY
 
       - name: Replace first-launch Nagram group prompt
