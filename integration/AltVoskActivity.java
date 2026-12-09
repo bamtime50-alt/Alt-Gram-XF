@@ -331,6 +331,114 @@ public class AltVoskActivity extends Activity {
         }
     }
 
+    public static boolean hasSelectedModel(Context context) {
+        if (context == null) return false;
+        String id = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MODEL, "");
+        if (id.isEmpty()) return false;
+        File model = new File(new File(context.getFilesDir(), "vosk-models"), id);
+        return new File(model, "conf").isDirectory() && new File(model, "am").isDirectory();
+    }
+
+    public static void transcribeFile(Context context, String audioPath, java.util.function.BiConsumer<String, Exception> callback) {
+        if (context == null || audioPath == null || audioPath.isEmpty()) {
+            callback.accept(null, new IllegalArgumentException("Audio file is unavailable"));
+            return;
+        }
+        String id = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MODEL, "");
+        if (id.isEmpty()) {
+            callback.accept(null, new IllegalStateException("Сначала загрузите языковую модель Vosk в настройках."));
+            return;
+        }
+        File modelPath = new File(new File(context.getFilesDir(), "vosk-models"), id);
+        if (!new File(modelPath, "conf").isDirectory() || !new File(modelPath, "am").isDirectory()) {
+            callback.accept(null, new IllegalStateException("Выбранная модель Vosk не найдена. Загрузите её заново."));
+            return;
+        }
+        EXECUTOR.execute(() -> {
+            Model model = null;
+            Recognizer recognizer = null;
+            try {
+                model = new Model(modelPath.getAbsolutePath());
+                recognizer = new Recognizer(model, 16000.0f);
+                StringBuilder transcript = new StringBuilder();
+                decodeFileToRecognizer(audioPath, recognizer, transcript);
+                JSONObject json = new JSONObject(recognizer.getFinalResult());
+                appendText(transcript, json.optString("text", ""));
+                String text = transcript.toString().trim();
+                if (text.isEmpty()) callback.accept(null, new IllegalStateException("Речь не распознана."));
+                else callback.accept(text, null);
+            } catch (Exception e) {
+                callback.accept(null, e);
+            } finally {
+                if (recognizer != null) recognizer.close();
+                if (model != null) model.close();
+            }
+        });
+    }
+
+    private static void decodeFileToRecognizer(String path, Recognizer recognizer, StringBuilder transcript) throws Exception {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaCodec decoder = null;
+        try {
+            extractor.setDataSource(path);
+            int track = -1;
+            MediaFormat format = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat f = extractor.getTrackFormat(i);
+                String mime = f.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) { track = i; format = f; break; }
+            }
+            if (track < 0 || format == null) throw new IllegalArgumentException("В файле не найдена аудиодорожка");
+            extractor.selectTrack(track);
+            decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
+            decoder.configure(format, null, null, 0);
+            decoder.start();
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            boolean inputDone = false, outputDone = false;
+            int sampleRate = format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? format.getInteger(MediaFormat.KEY_SAMPLE_RATE) : 48000;
+            int channels = format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
+            while (!outputDone) {
+                if (!inputDone) {
+                    int inputIndex = decoder.dequeueInputBuffer(10000);
+                    if (inputIndex >= 0) {
+                        ByteBuffer input = decoder.getInputBuffer(inputIndex);
+                        int size = extractor.readSampleData(input, 0);
+                        if (size < 0) {
+                            decoder.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            inputDone = true;
+                        } else {
+                            decoder.queueInputBuffer(inputIndex, 0, size, extractor.getSampleTime(), 0);
+                            extractor.advance();
+                        }
+                    }
+                }
+                int outputIndex = decoder.dequeueOutputBuffer(info, 10000);
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat out = decoder.getOutputFormat();
+                    if (out.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                    if (out.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                } else if (outputIndex >= 0) {
+                    if (info.size > 0) {
+                        ByteBuffer output = decoder.getOutputBuffer(outputIndex);
+                        output.position(info.offset);
+                        output.limit(info.offset + info.size);
+                        byte[] pcm = new byte[info.size];
+                        output.get(pcm);
+                        feedPcm16k(pcm, sampleRate, channels, recognizer, transcript);
+                    }
+                    outputDone = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                    decoder.releaseOutputBuffer(outputIndex, false);
+                }
+            }
+        } finally {
+            if (decoder != null) {
+                try { decoder.stop(); } catch (Exception ignored) {}
+                decoder.release();
+            }
+            extractor.release();
+        }
+    }
+
     private void transcribe(Uri uri) {
         String modelId = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_MODEL, "");
         ModelInfo selected = null;
@@ -435,7 +543,7 @@ public class AltVoskActivity extends Activity {
         }
     }
 
-    private void feedPcm16k(byte[] pcm, int sampleRate, int channels, Recognizer recognizer, StringBuilder transcript) throws Exception {
+    private static void feedPcm16k(byte[] pcm, int sampleRate, int channels, Recognizer recognizer, StringBuilder transcript) throws Exception {
         if (sampleRate <= 0 || channels <= 0) return;
         int frameBytes = channels * 2;
         int frames = pcm.length / frameBytes;
@@ -459,7 +567,7 @@ public class AltVoskActivity extends Activity {
         }
     }
 
-    private void appendText(StringBuilder target, String value) {
+    private static void appendText(StringBuilder target, String value) {
         String clean = value == null ? "" : value.trim();
         if (clean.isEmpty()) return;
         if (target.length() > 0) target.append(' ');
