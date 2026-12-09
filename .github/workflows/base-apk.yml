@@ -194,6 +194,8 @@ jobs:
           p = Path("TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoAboutActivity.java")
           p.write_text("""package tw.nekomimi.nekogram.settings;
 
+          import static org.telegram.messenger.LocaleController.getString;
+
           import android.content.Context;
           import androidx.annotation.NonNull;
           import androidx.recyclerview.widget.RecyclerView;
