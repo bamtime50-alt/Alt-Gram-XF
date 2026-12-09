@@ -170,6 +170,33 @@ jobs:
                   p.write_text(xml)
           PY
 
+      - name: Enable iOS-style floating navigation bar
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt")
+          s = p.read_text()
+          old_mode = '''    val mainTabsDisplayMode =
+        addConfig(
+            "MainTabsDisplayMode",
+            ConfigItem.configTypeInt,
+            0
+        )'''
+          new_mode = '''    val mainTabsDisplayMode =
+        addConfig(
+            "MainTabsDisplayMode",
+            ConfigItem.configTypeInt,
+            2
+        )'''
+          if old_mode not in s:
+              raise SystemExit("Could not find MainTabsDisplayMode default; refusing an unsafe patch")
+          s = s.replace(old_mode, new_mode, 1)
+          p.write_text(s)
+          print("Enabled floating (iOS-style) bottom navigation by default")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
