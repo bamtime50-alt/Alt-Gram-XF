@@ -39,10 +39,10 @@ jobs:
           fi
 
       - name: Checkout project configuration
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Checkout Nagram XF source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Keeperorowner/NagramXF
           ref: dev
@@ -197,6 +197,7 @@ jobs:
           import static org.telegram.messenger.LocaleController.getString;
 
           import android.content.Context;
+          import android.view.View;
           import androidx.annotation.NonNull;
           import androidx.recyclerview.widget.RecyclerView;
           import org.telegram.messenger.R;
@@ -219,6 +220,11 @@ jobs:
               @Override
               protected String getActionBarTitle() {
                   return getString(R.string.About);
+              }
+
+              @Override
+              protected void onItemClick(View view, int position, float x, float y) {
+                  // This screen contains informational rows only.
               }
 
               @Override
@@ -357,7 +363,7 @@ jobs:
           # Bind readable values for the two Alt rows.
           bind_anchor = '''                if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {'''
           bind_add = '''                if (position == cellGroup.rows.indexOf(voiceTranscriptionRow)) {
-                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskUnavailable), true);
+                              textSettingsCell.setTextAndValue(getString(R.string.AltVoiceTranscription), getString(R.string.AltVoskNotIntegrated), true);
                           } else if (position == cellGroup.rows.indexOf(dockBarSettingsRow)) {
                               int mode = tw.nekomimi.nekogram.helpers.MainTabsHelper.getBottomBarDisplayMode();
                               String value = mode == tw.nekomimi.nekogram.helpers.MainTabsHelper.BOTTOM_BAR_MODE_HIDE
@@ -424,7 +430,7 @@ jobs:
           PY
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -439,7 +445,7 @@ jobs:
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.31.6"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11.9"
 
