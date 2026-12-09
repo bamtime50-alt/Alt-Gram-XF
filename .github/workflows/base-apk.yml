@@ -170,6 +170,22 @@ jobs:
                   p.write_text(xml)
           PY
 
+      - name: Rename Nagram settings menu label
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("TMessagesProj/src/main/res/values-ru-rRU/strings_na.xml")
+          s = p.read_text()
+          old = '<string name="N_Config">Настройки N</string>'
+          new = '<string name="N_Config">Настройки Alt</string>'
+          if old not in s:
+              raise SystemExit("Could not find the Russian Nagram settings menu label")
+          p.write_text(s.replace(old, new, 1))
+          print("Renamed the Nagram settings menu item to Настройки Alt")
+          PY
+a
       - name: Enable iOS-style floating navigation bar
         working-directory: upstream
         run: |
