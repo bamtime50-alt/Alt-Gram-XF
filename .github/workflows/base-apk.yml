@@ -579,7 +579,7 @@ jobs:
                       try {
                           new AlertDialog.Builder(ctx)
                                   .setMessage("Спасибо что скачали ALT Gram XF")
-                                  .setPositiveButton(android.R.string.ok, null)
+                                  .setPositiveButton("OK", null)
                                   .show();
                       } catch (Exception ignored) {
                       }
