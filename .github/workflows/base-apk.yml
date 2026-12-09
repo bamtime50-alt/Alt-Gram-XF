@@ -444,7 +444,7 @@ jobs:
 
           gradle = Path("TMessagesProj/build.gradle")
           s = gradle.read_text()
-          dependency = "    implementation 'com.alphacephei:vosk-android:0.3.75'\n"
+          dependencies = "    implementation('com.alphacephei:vosk-android:0.3.75@aar')\\n    implementation('net.java.dev.jna:jna:5.18.1@aar')\\n"
           if "com.alphacephei:vosk-android" not in s:
               idx = s.rfind("dependencies {")
               if idx < 0:
@@ -500,16 +500,10 @@ jobs:
               if "import tw.nekomimi.nekogram.settings.AltVoskActivity;" not in h:
                   h = h.replace("import tw.nekomimi.nekogram.utils.HttpClient;", "import tw.nekomimi.nekogram.settings.AltVoskActivity;\nimport tw.nekomimi.nekogram.utils.HttpClient;")
               h = h.replace("    public static final int TRANSCRIBE_OPENAI = 4;", "    public static final int TRANSCRIBE_OPENAI = 4;\n    public static final int TRANSCRIBE_VOSK = 5;")
-              old_provider = """            case TRANSCRIBE_WORKERSAI -> !NaConfig.INSTANCE.getTranscribeProviderCfAccountID().String().trim().isEmpty()
-                      && !NaConfig.INSTANCE.getTranscribeProviderCfApiToken().String().trim().isEmpty();
-              default -> false;"""
-              new_provider = """            case TRANSCRIBE_WORKERSAI -> !NaConfig.INSTANCE.getTranscribeProviderCfAccountID().String().trim().isEmpty()
-                      && !NaConfig.INSTANCE.getTranscribeProviderCfApiToken().String().trim().isEmpty();
-              case TRANSCRIBE_VOSK -> true;
-              default -> false;"""
-              if old_provider not in h:
-                  raise SystemExit("Could not locate TranscribeHelper provider configuration switch")
-              h = h.replace(old_provider, new_provider, 1)
+              provider_default = "            default -> false;"
+              if h.count(provider_default) != 1:
+                  raise SystemExit("Could not uniquely locate TranscribeHelper provider configuration switch")
+              h = h.replace(provider_default, "            case TRANSCRIBE_VOSK -> true;\\n" + provider_default, 1)
               old_request = "            case TRANSCRIBE_WORKERSAI -> requestWorkersAi(path, video, callback);"
               new_request = old_request + "\n            case TRANSCRIBE_VOSK -> AltVoskActivity.transcribeFile(ApplicationLoader.applicationContext, path, callback);"
               if old_request not in h:
