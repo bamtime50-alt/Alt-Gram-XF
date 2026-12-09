@@ -349,9 +349,11 @@ public class AltVoskActivity extends Activity {
             try {
                 model = new Model(modelPath.getAbsolutePath());
                 recognizer = new Recognizer(model, 16000.0f);
-                decodeToRecognizer(uri, recognizer);
+                StringBuilder transcript = new StringBuilder();
+                decodeToRecognizer(uri, recognizer, transcript);
                 JSONObject json = new JSONObject(recognizer.getFinalResult());
-                String text = json.optString("text", "").trim();
+                appendText(transcript, json.optString("text", ""));
+                String text = transcript.toString().trim();
                 runOnUiThread(() -> {
                     progress.setVisibility(View.GONE);
                     status.setText(text.isEmpty() ? "Речь не распознана." : "Готово. Распознавание выполнено офлайн.");
@@ -369,7 +371,7 @@ public class AltVoskActivity extends Activity {
         });
     }
 
-    private void decodeToRecognizer(Uri uri, Recognizer recognizer) throws Exception {
+    private void decodeToRecognizer(Uri uri, Recognizer recognizer, StringBuilder transcript) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         try {
@@ -418,7 +420,7 @@ public class AltVoskActivity extends Activity {
                         output.limit(info.offset + info.size);
                         byte[] pcm = new byte[info.size];
                         output.get(pcm);
-                        feedPcm16k(pcm, sampleRate, channels, recognizer);
+                        feedPcm16k(pcm, sampleRate, channels, recognizer, transcript);
                     }
                     outputDone = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                     decoder.releaseOutputBuffer(outputIndex, false);
@@ -433,7 +435,7 @@ public class AltVoskActivity extends Activity {
         }
     }
 
-    private void feedPcm16k(byte[] pcm, int sampleRate, int channels, Recognizer recognizer) throws Exception {
+    private void feedPcm16k(byte[] pcm, int sampleRate, int channels, Recognizer recognizer, StringBuilder transcript) throws Exception {
         if (sampleRate <= 0 || channels <= 0) return;
         int frameBytes = channels * 2;
         int frames = pcm.length / frameBytes;
@@ -451,6 +453,16 @@ public class AltVoskActivity extends Activity {
             }
             out.putShort((short) (sum / channels));
         }
-        recognizer.acceptWaveForm(out.array(), out.position());
+        if (recognizer.acceptWaveForm(out.array(), out.position())) {
+            JSONObject json = new JSONObject(recognizer.getResult());
+            appendText(transcript, json.optString("text", ""));
+        }
+    }
+
+    private void appendText(StringBuilder target, String value) {
+        String clean = value == null ? "" : value.trim();
+        if (clean.isEmpty()) return;
+        if (target.length() > 0) target.append(' ');
+        target.append(clean);
     }
 }
