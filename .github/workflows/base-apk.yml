@@ -279,17 +279,17 @@ jobs:
           p = Path("TMessagesProj/src/main/kotlin/xyz/nextalone/nagram/NaConfig.kt")
           s = p.read_text()
           old_mode = '''    val mainTabsDisplayMode =
-        addConfig(
-            "MainTabsDisplayMode",
-            ConfigItem.configTypeInt,
-            0
-        )'''
+                  addConfig(
+                      "MainTabsDisplayMode",
+                      ConfigItem.configTypeInt,
+                      0
+                  )'''
           new_mode = '''    val mainTabsDisplayMode =
-        addConfig(
-            "MainTabsDisplayMode",
-            ConfigItem.configTypeInt,
-            2
-        )'''
+                  addConfig(
+                      "MainTabsDisplayMode",
+                      ConfigItem.configTypeInt,
+                      2
+                  )'''
           if old_mode not in s:
               raise SystemExit("Could not find MainTabsDisplayMode default; refusing an unsafe patch")
           s = s.replace(old_mode, new_mode, 1)
