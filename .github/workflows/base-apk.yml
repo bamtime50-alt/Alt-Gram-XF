@@ -302,7 +302,7 @@ a
               raise SystemExit("Could not locate old dock-bar click branch")
           tabs = tabs.replace(branch, "", 1)
           methods = re.compile(r'    private String getBottomBarDisplayModeTitle\(\) \{.*?\n    private void saveAndNotify\(\)', re.S)
-          tabs, count = methods.subn('    private void saveAndNotify(', tabs, count=1)
+          tabs, count = methods.subn('    private void saveAndNotify()', tabs, count=1)
           if count != 1:
               raise SystemExit("Could not remove old dock-bar dialog methods")
           binding = '''            } else if (row == bottomBarDisplayModeRow) {
