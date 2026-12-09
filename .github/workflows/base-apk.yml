@@ -476,7 +476,8 @@ jobs:
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(source.read_text())
 
-          # Source is versioned under integration/ and copied into the upstream Telegram checkout.\n          print("Integrated Vosk Android runtime, model manager, audio decoder and share target.")
+          # Source is versioned under integration/ and copied into the upstream Telegram checkout.
+          print("Integrated Vosk Android runtime, model manager, audio decoder and share target.")
           PY
 
       - name: Replace first-launch Nagram group prompt
