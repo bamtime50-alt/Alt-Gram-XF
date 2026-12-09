@@ -438,12 +438,12 @@ jobs:
 
           gradle = Path("TMessagesProj/build.gradle")
           s = gradle.read_text()
-          dependency = "    implementation 'com.alphacephei:vosk-android:0.3.75'\\n"
+          dependency = "    implementation 'com.alphacephei:vosk-android:0.3.75'\n"
           if "com.alphacephei:vosk-android" not in s:
               idx = s.rfind("dependencies {")
               if idx < 0:
                   raise SystemExit("Could not locate app dependencies block for Vosk")
-              pos = idx + len("dependencies {\\n")
+              pos = idx + len("dependencies {\n")
               s = s[:pos] + dependency + s[pos:]
               gradle.write_text(s)
 
@@ -463,7 +463,7 @@ jobs:
           </activity>
           """
           if "tw.nekomimi.nekogram.settings.AltVoskActivity" not in m:
-              marker = "    <application\\n"
+              marker = "    <application\n"
               if marker not in m:
                   raise SystemExit("Could not locate application manifest element")
               m = m.replace(marker, marker + activity, 1)
